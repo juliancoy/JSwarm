@@ -252,6 +252,7 @@ def parse_args(argv=None):
     parser.add_argument('--recreate-node','--recreate-launcher',dest='recreate_launcher', action='store_true', help='Recreate the swarm-node container to load updated code/configuration; keep service containers and data.')
     parser.add_argument('--worker-mode',choices=['auto','always','paused'],help='Accept jobs on AC power, always, or submit only. Existing jobs finish.')
     parser.add_argument('--worker-storage',choices=['durable','ram-only'],help='Persist this node container’s payload storage policy; running workers finish.')
+    parser.add_argument('--harbor', action='store_true', help='Start only the local Harbor Genetics site; no Docker required.')
     parser.add_argument('--swarm',action='store_true',help='Open this launcher’s local swarm controls.')
     parser.add_argument('--peer-register', type=Path, help='Register this machine using a private internet launcher invitation file.')
     parser.add_argument('--peer-enroll', action='store_true', help='Enroll saved LAN machines and this coordinator for launcher WebRTC; does not restart services.')
@@ -335,6 +336,16 @@ def start_codecollective_preview():
     print('Local USAJOBS visualizer: http://localhost:8877/usa/')
 
 
+def start_harbor_preview():
+    site = ROOT / 'HarborGenetics' / 'run.py'
+    if not site.is_file():
+        raise RuntimeError('Missing HarborGenetics checkout. Run ./pull-all first.')
+    spec = importlib.util.spec_from_file_location('harbor_local_run', site)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.start()
+
+
 def main(argv=None):
     args = parse_args(argv)
     if args.test is not None:
@@ -411,6 +422,9 @@ def main(argv=None):
     if args.vm:
         from vm_runner import run_vm
         return run_vm(ROOT, args)
+    start_harbor_preview()
+    if args.harbor:
+        return 0
     if not os.getenv('ORGANIZATION_LAUNCHER_CONTAINER'):
         return launch_container(args)
     Path('/tmp/launcher-ready').unlink(missing_ok=True)
