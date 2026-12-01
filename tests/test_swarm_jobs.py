@@ -92,6 +92,16 @@ class SignatureTests(unittest.TestCase):
         for field,replacement in [('from','peer'),('to','other'),('op','p2p.start'),('args',{'command':'malicious'}),('nonce','b'),('time',101)]:
             with self.subTest(field=field),self.assertRaises(ValueError):verify_controller({**value,field:replacement},config)
         with self.assertRaises(ValueError):verify_controller(value,{'master':'master'})
+    def test_explicit_controller_allowlist_accepts_redundant_controller(self):
+        key=Ed25519PrivateKey.generate()
+        config={'master':'primary','controllers':['primary','backup'],
+                'peers':{'primary':'10.0.0.1','backup':'10.0.0.2'},
+                'controller_public_key':key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex()}
+        value={'from':'backup','to':'worker','op':'job.start','args':{},'nonce':'a','time':100}
+        value['controller_signature']=base64.b64encode(key.sign(json.dumps(value,sort_keys=True,separators=(',',':')).encode())).decode()
+        verify_controller(value,config)
+        with self.assertRaisesRegex(ValueError,'enrolled controller'):
+            verify_controller({**value,'from':'worker'},config)
     def test_unknown_operations_fail_closed_but_peers_can_request_tests(self):
         verify_controller({'op':'tests.request'},{})
         for op in ['job.start','job.feed','source.stage','upload.begin','p2p.start','future.operation']:

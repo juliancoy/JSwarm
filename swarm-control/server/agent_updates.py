@@ -301,7 +301,8 @@ class LauncherUpdates:
         from agent_client import CONFIG
         public_key=json.loads(CONFIG.read_text())['controller_public_key']
         if len(bytes.fromhex(public_key))!=32:raise ValueError('Invalid pinned controller key')
-        payload={'supervisor_source':self.supervisor_source,'supervisor_sha256':hashlib.sha256(self.supervisor_source.encode()).hexdigest(),'machine':status['machine'],'node':status['node'],'revision':self.revision,'files':self.files,'controller_public_key':public_key,'peers':json.loads(CONFIG.read_text())['peers']}
+        config=json.loads(CONFIG.read_text())
+        payload={'supervisor_source':self.supervisor_source,'supervisor_sha256':hashlib.sha256(self.supervisor_source.encode()).hexdigest(),'machine':status['machine'],'node':status['node'],'revision':self.revision,'files':self.files,'controller_public_key':public_key,'controllers':config.get('controllers',[config.get('master','compai.local')]),'peers':config['peers']}
         payload['git_source']=self.git_source
         from scripts.node_source_delivery import deliver
         deliver(self,host,status)

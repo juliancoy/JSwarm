@@ -100,7 +100,8 @@ def provision(request,ident,key):
         config.setdefault('enrolled_machines',{})[name]=machine
         config['wan_only']=list(dict.fromkeys(config.get('wan_only',[])+[name]))
         master=config.get('master',config['name'])
-        value={'name':name,'master':master,'key':config['key'],'controller_public_key':config['controller_public_key'],
+        value={'name':name,'master':master,'controllers':config.get('controllers',[master]),
+               'key':config['key'],'controller_public_key':config['controller_public_key'],
                'peers':{master:config['peers'][master],name:request['address']},
                'internet_nodes':{master:config['internet_nodes'][master],name:peer},'wan_only':[master],
                'stream_state_directory':'stream-state'}

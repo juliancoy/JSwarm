@@ -904,7 +904,12 @@ def source_exists(folder):return (folder/'source').is_dir()
 def verify_controller(value, config):
     if value.get('op') in UNPRIVILEGED_OPS:return
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    if value.get('from')!=config.get('master','compai.local'):raise ValueError('Execution requires the enrolled controller')
+    controllers=config.get('controllers')
+    if controllers is None:controllers=[config.get('master','compai.local')]
+    elif (not isinstance(controllers,list) or not controllers
+            or any(not isinstance(name,str) or name not in config.get('peers',{}) for name in controllers)):
+        raise ValueError('Invalid enrolled controller allowlist')
+    if value.get('from') not in controllers:raise ValueError('Execution requires an enrolled controller')
     signed={k:v for k,v in value.items() if k!='controller_signature'}
     try:
         key=Ed25519PublicKey.from_public_bytes(bytes.fromhex(config['controller_public_key']))
