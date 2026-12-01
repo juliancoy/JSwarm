@@ -9,7 +9,7 @@ the same worker mask. Host services and the agent remain unrestricted.
 
 Set `SWARM_RESERVED_CPUS=2` in a native node service environment, or pass
 `--reserved-cpus 2` when rendering its standard container service with
-`scripts/agent_container.py`. Use `0` to disable the reserve. Invalid and negative
+`install-node-service.sh`. Use `0` to disable the reserve. Invalid and negative
 values are rejected. Reserving all available CPUs advertises zero worker CPU
 capacity and prevents new managed stream containers from launching.
 

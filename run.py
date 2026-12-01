@@ -135,79 +135,6 @@ def portal_ready(port):
     except (OSError,URLError):return False
 
 
-def launch_container(args):
-    """Keep the local launcher visible alongside the services it starts."""
-    from tempfile import TemporaryDirectory
-    import shutil
-    name = 'swarm-node'
-    for legacy in ('lifetech-launcher','lifetech-launcher-session'):
-        if subprocess.run(['docker','inspect',name],capture_output=True).returncode==0:break
-        if subprocess.run(['docker','inspect',legacy],capture_output=True).returncode==0:
-            subprocess.run(['docker','rename',legacy,name],check=True);break
-    image = 'organization-swarm-node:1'
-    existing = subprocess.run(['docker', 'inspect', '--format', '{{.State.Running}}', name], capture_output=True, text=True)
-    if existing.returncode == 0 and existing.stdout.strip() == 'true' and not args.recreate_launcher:
-        if portal_ready(args.port):
-            print(f'Local portal is ready: https://localhost:{args.port}/')
-        else:
-            print(f'{name} is running, but the portal at https://localhost:{args.port}/ is not ready.\n'
-                  f'Check startup progress: docker logs --tail 40 {name}\n'
-                  'Check frontend startup: docker logs --tail 40 lifetech-community-web')
-            return 1
-        if args.login:
-            container_login(args, name)
-        return 0
-    from scripts.swarm_node import ensure_node_image
-    ensure_node_image(image)
-    if existing.returncode == 0:
-        subprocess.run(['docker', 'rm', '--force', name], check=True)
-    # The full launcher takes over the peer port from a test-initialized session.
-    subprocess.run(['docker','rm','--force','lifetech-launcher-session'],capture_output=True)
-    socket = Path('/var/run/docker.sock')
-    docker_cli = Path(shutil.which('docker')).resolve()
-    command = ['docker', 'run', '--pull=never', '--detach', '--init', '--name', name, '--restart', 'unless-stopped',
-               '--log-opt', 'max-size=5m', '--log-opt', 'max-file=3',
-               '--network', 'host', '--user', f'{os.getuid()}:{os.getgid()}', '--group-add', str(socket.stat().st_gid),
-               '--label', 'organization.container-class=swarm-node', '--label', 'organization.color=biotech-gold',
-               '--mount', f'type=bind,src={ROOT},dst={ROOT}',
-               '--mount', f'type=bind,src={ROOT},dst=/opt/swarm-node,readonly',
-               '--mount', f'type=bind,src={socket},dst=/var/run/docker.sock', '--workdir', str(ROOT),
-               '--mount', f'type=bind,src={docker_cli},dst=/usr/local/bin/docker,readonly',
-               '--env', 'PYTHONPATH='+str(ROOT)+os.pathsep+str(ROOT/'JSwarm/ramtop'),
-               '--env', 'SWARM_WORKSPACE='+str(ROOT),
-               '--env', 'HOME=/tmp', '--env', 'PYTHONUNBUFFERED=1', '--env', 'ORGANIZATION_LAUNCHER_CONTAINER=1',
-               '--env', 'ORGPORTAL_JOURNAL_AUTO_SYNC=false']
-    if 'JSWARM_WORKER_STORAGE' in os.environ:
-        if os.environ['JSWARM_WORKER_STORAGE'] not in ('durable','ram-only'):raise ValueError('Invalid JSwarm worker storage mode')
-        command+=['--env','JSWARM_WORKER_STORAGE']
-    lan_inventory=Path.home()/'.local/state/orgportal/lan-ssh-devices.json'
-    ssh_folder=Path.home()/'.ssh'
-    if lan_inventory.exists():
-        command += ['--mount',f'type=bind,src={lan_inventory},dst=/run/docker-utils-inventory.json,readonly',
-                    '--env','DOCKER_UTILS_INVENTORY=/run/docker-utils-inventory.json']
-    if ssh_folder.exists():
-        command += ['--mount',f'type=bind,src={ssh_folder},dst=/run/lan-ssh,readonly',
-                    '--env','DOCKER_UTILS_SSH_KEY=/run/lan-ssh/orgportal_lan_ed25519',
-                    '--env','DOCKER_UTILS_KNOWN_HOSTS=/run/lan-ssh/known_hosts']
-    peer_folder = Path.home() / '.config/lifetech-launcher'
-    peer_folder.mkdir(parents=True,exist_ok=True,mode=0o700)
-    command += ['--mount', f'type=bind,src={peer_folder},dst=/run/launcher-config',
-                '--env', 'LIFETECH_PEER_CONFIG=/run/launcher-config/peers.json']
-    job_root=ROOT/'.runtime/launcher-jobs'
-    job_root.mkdir(parents=True,exist_ok=True,mode=0o700)
-    command += ['--mount','type=bind,src=/etc/machine-id,dst=/etc/machine-id,readonly',
-                '--env','LIFETECH_JOB_ROOT='+str(job_root)]
-    for key in os.environ:
-        if key.startswith(('ORGPORTAL_', 'PIDP_', 'CHAT_')) and key != 'ORGPORTAL_JOURNAL_AUTO_SYNC':
-            command += ['--env', key]
-    command += [image, 'python', str(ROOT / 'run.py'), '--prefix', args.prefix, '--network', args.network, '--port', str(args.port)]
-    subprocess.run(command, check=True)
-    print(f'Swarm node: {name}\nConsole: docker logs -f {name}')
-    if args.login:
-        container_login(args, name)
-    return 0
-
-
 def container_login(args, name):
     import time
     print('Waiting for launcher startup before opening local sign-in…', flush=True)
@@ -249,7 +176,6 @@ def parse_args(argv=None):
     parser.add_argument('--genomics-followup',choices=['build','deploy','deploy-orchestration','stop','status'],help='Manage receipt-gated bounded follow-up genomics jobs.')
     parser.add_argument('--shard-qc',choices=['build','deploy','start','stop','status'],help='Manage the streaming CPU/GPU shard feeder through this runner.')
     parser.add_argument('--wgs-root',type=Path,default=Path('/mnt/PILEDRIVE/genomics-workbench/wgs'),help='Durable genome run-manager state.')
-    parser.add_argument('--recreate-node','--recreate-launcher',dest='recreate_launcher', action='store_true', help='Recreate the swarm-node container to load updated code/configuration; keep service containers and data.')
     parser.add_argument('--worker-mode',choices=['auto','always','paused'],help='Accept jobs on AC power, always, or submit only. Existing jobs finish.')
     parser.add_argument('--worker-storage',choices=['durable','ram-only'],help='Persist this node container’s payload storage policy; running workers finish.')
     parser.add_argument('--harbor', action='store_true', help='Start only the local Harbor Genetics site; no Docker required.')
@@ -277,8 +203,6 @@ def parse_args(argv=None):
         parser.error('--test-source requires --test')
     if args.all and not args.stop:
         parser.error('--all requires --stop')
-    if args.recreate_launcher and (args.release or args.vm or args.peer_enroll or args.peer_register):
-        parser.error('--recreate-launcher cannot be combined with --release, --vm or --peer-enroll')
     if args.peer_enroll and args.peer_register:
         parser.error('Choose either LAN enrollment or internet registration')
     if (args.peer_enroll or args.peer_register) and (args.release or args.vm or args.login):
@@ -426,7 +350,8 @@ def main(argv=None):
     if args.harbor:
         return 0
     if not os.getenv('ORGANIZATION_LAUNCHER_CONTAINER'):
-        return launch_container(args)
+        print('Swarm node lifecycle is managed by JSwarm/install-node-service.sh.')
+        return 0
     Path('/tmp/launcher-ready').unlink(missing_ok=True)
     if not (ROOT / 'OrgPortal' / 'run.py').is_file() or not (ROOT / 'PIdP' / 'run.py').is_file():
         raise RuntimeError('Missing application repositories. Run ./pull-all first.')

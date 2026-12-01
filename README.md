@@ -43,7 +43,8 @@ Full host I/O pressure can still delay RAM-only jobs when other processes use a
 disk. Apply the policy through the standard validated node release before
 configuring an older container; old releases do not enforce this setting.
 
-Build the node image with `PYTHON=/path/to/python ./build.sh` from this directory.
+Build the node image with `./build.sh` from this directory. The host requires
+Docker and a POSIX shell; Python runs only inside the pinned node image.
 
 - `scripts/`: swarm node runtime, launcher, enrollment, Docker workers and deployment tools.
 - `docker_utils/`: Docker image resolution, streaming and container management (`lan-docker`).

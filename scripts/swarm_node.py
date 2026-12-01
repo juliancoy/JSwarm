@@ -16,53 +16,9 @@ import sys
 ROOT=(Path(__file__).resolve().parents[2] if Path(__file__).resolve().parents[1].name in ('HarborGenetics', 'JSwarm') else Path(__file__).resolve().parents[1])
 
 
-RUNTIME_LABEL='organization.node-runtime'
-
-
-def runtime_requirements():
-    try:import tomllib
-    except ModuleNotFoundError:import tomli as tomllib
-    project=Path(__file__).resolve().parents[1]
-    monitor=tomllib.loads((project/'ramtop/pyproject.toml').read_text())['project']['dependencies']
-    return (project/'requirements-node.txt').read_text().rstrip()+'\n'+'\n'.join(monitor)+'\n'
-
-
-def runtime_fingerprint():
-    """Only OS/Python dependency inputs invalidate the runtime image."""
-    import hashlib
-    project=Path(__file__).resolve().parents[1]
-    return hashlib.sha256((project/'Dockerfile.swarm-node').read_bytes()+runtime_requirements().encode()).hexdigest()
-
-
-def build_node_image(image='organization-swarm-node:1'):
-    """Build the dependency image; source is always mounted at runtime."""
-    from tempfile import TemporaryDirectory
-    from docker_utils import build_image
-    project=Path(__file__).resolve().parents[1]
-    with TemporaryDirectory(prefix='organization-swarm-build-') as folder:
-        destination=Path(folder)
-        dockerfile=(project/'Dockerfile.swarm-node').read_text()
-        (destination/'Dockerfile').write_text(dockerfile+'\nLABEL '+RUNTIME_LABEL+'="'+runtime_fingerprint()+'"\n')
-        (destination/'requirements-node.txt').write_text(runtime_requirements())
-        build_image(image,folder)
-    return image
-
-
-def ensure_node_image(image='organization-swarm-node:1'):
-    """Reuse the dependency image, building through build.sh only when needed."""
-    import subprocess
-    result=subprocess.run(['docker','image','inspect','--format',
-                           '{{index .Config.Labels "'+RUNTIME_LABEL+'"}}',image],
-                          capture_output=True,text=True,check=False)
-    if result.returncode or result.stdout.strip()!=runtime_fingerprint():
-        project=Path(__file__).resolve().parents[1]
-        subprocess.run(['./build.sh'],cwd=project,check=True)
-    return image
-
-
 def main(argv=None):
     parser=argparse.ArgumentParser(prog='swarm-node',description=__doc__)
-    parser.add_argument('command',nargs='?',default='run',choices=('run','status','drain','resume','update','join','monitor','telemetry','dashboard','performance','build','speed-test'))
+    parser.add_argument('command',nargs='?',default='run',choices=('run','status','drain','resume','update','join','monitor','telemetry','dashboard','performance','speed-test'))
     parser.add_argument('--serve',action='store_true',help='Run the built-in map backend in the foreground (dashboard command)')
     parser.add_argument('--prefix',default='lifetech-')
     parser.add_argument('--all',action='store_true',help='Apply a maintenance command to the enrolled fleet')
@@ -90,9 +46,6 @@ def main(argv=None):
         from node_signon import join
         join(args.origin,args.name)
         return main(['run','--prefix',args.prefix])
-    if args.command=='build':
-        print('Built swarm node image: '+build_node_image())
-        return
     if args.command=='monitor':
         package=ROOT/'ramtop'
         if (package/'ramtop').is_dir():sys.path.insert(0,str(package))

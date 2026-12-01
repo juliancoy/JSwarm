@@ -57,4 +57,4 @@ incoming=json.loads(sys.stdin.buffer.read());previous=json.loads(p.read_text()) 
         subprocess.run(ssh(host) + ['python3 -c ' + shlex.quote(code)],
                        input=json.dumps(config).encode(), check=True, timeout=30)
         print('Enrolled ' + host['host'], flush=True)
-    print('Enrollment complete. Recreate launcher containers with ./run.py --recreate-launcher on each machine to activate WebRTC.')
+    print('Enrollment complete. Run JSwarm/install-node-service.sh on each machine to activate the containerized node service.')
