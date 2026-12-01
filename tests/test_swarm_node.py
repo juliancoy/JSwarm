@@ -71,5 +71,5 @@ def test_host_bootstrap_uses_only_docker_and_systemd():
     install=(root/'install-node-service.sh').read_text()
     assert 'python' not in build.lower()
     assert 'docker build' in build
-    assert 'ExecStart=/usr/bin/docker run' in install
+    assert 'ExecStart=/usr/bin/env DOCKER_HOST=' in install
     assert 'python3' not in install and 'PYTHON=' not in install
