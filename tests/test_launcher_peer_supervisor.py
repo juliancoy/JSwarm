@@ -2,6 +2,21 @@ from scripts.launcher_peer_supervisor import prepare_update
 import pytest
 
 
+def test_external_affinity_reserve_configuration(tmp_path):
+    import json
+    from scripts.launcher_peer_supervisor import cpu_reserve_environment
+    config = tmp_path / 'peers.json'
+    for value in (0, 1, 2):
+        config.write_text(json.dumps({'agent_reserved_cpus': value}))
+        assert cpu_reserve_environment(tmp_path / 'agent-releases') == {'SWARM_RESERVED_CPUS': str(value)}
+    config.write_text('{}')
+    assert cpu_reserve_environment(tmp_path / 'agent-releases') == {}
+    for value in (-1, True, '0'):
+        config.write_text(json.dumps({'agent_reserved_cpus': value}))
+        with pytest.raises(ValueError):
+            cpu_reserve_environment(tmp_path / 'agent-releases')
+
+
 def test_busy_worker_is_replaced_without_waiting_for_work(tmp_path):
     marker=tmp_path/'draining'
     assert prepare_update(lambda:False,marker) is False

@@ -1,6 +1,20 @@
 from runtime_estimates import attach_estimates
 
 
+def test_unknown_task_types_use_comparable_samples_without_domain_registration():
+    base={'parent':'custom:workflow','kind':'custom-task','run_type':'other','worker':'node',
+          'estimate_class':{'method':'v1'}}
+    done={**base,'status':'completed','runtime':{'elapsed_seconds':90}}
+    waiting={**base,'status':'queued','runtime':{},'run_type':'renamed-display-category'}
+    incompatible={**waiting,'estimate_class':{'method':'v2'}}
+    different_task={**waiting,'kind':'different-task'}
+    result=attach_estimates([done,waiting,incompatible,different_task])
+    assert result['estimated_jobs']==1
+    assert waiting['runtime_estimate']['typical_seconds']==90
+    assert 'runtime_estimate' not in incompatible
+    assert 'runtime_estimate' not in different_task
+
+
 def item(name,status='completed',worker='a#cpu',elapsed=100,units=10):
     return dict(id=name,status=status,worker=worker,run_type='mapping',kind='paired-read-alignment',generation='abc',runtime={'elapsed_seconds':elapsed},work_units=units,execution={'resources':{'cpus':2}},updated=1)
 

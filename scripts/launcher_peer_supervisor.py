@@ -66,11 +66,23 @@ def source_workspace(folder, releases, *, verify=False):
     return workspace
 
 
+def cpu_reserve_environment(releases):
+    """Allow host affinity management to own the reserve without double counting."""
+    config = releases.parent / 'peers.json'
+    settings = json.loads(config.read_text())
+    if 'agent_reserved_cpus' not in settings:
+        return {}
+    value = settings['agent_reserved_cpus']
+    if type(value) is not int or value < 0:
+        raise ValueError('agent_reserved_cpus must be a nonnegative integer')
+    return {'SWARM_RESERVED_CPUS': str(value)}
+
+
 def launch_source(folder,releases,python,prefix):
     """Execute the actual Git source, with imports and web assets from that commit."""
     root=source_workspace(folder,releases,verify=True)
     project=root/'JSwarm'
-    env={**os.environ,'JSWARM_SOURCE_REVISION':folder.name,'JSWARM_RELEASE_DIR':str(folder),
+    env={**os.environ,**cpu_reserve_environment(releases),'JSWARM_SOURCE_REVISION':folder.name,'JSWARM_RELEASE_DIR':str(folder),
          'SWARM_WORKSPACE':str(root),'SWARM_WEB_WORKSPACE':str(root),'JSWARM_WORKSPACE':str(root),
          'PYTHONDONTWRITEBYTECODE':'1',
          'PYTHONPATH':os.pathsep.join(map(str,(project,root,project/'swarm-control/server',project/'ramtop')))}

@@ -14,6 +14,7 @@ from agent_client import AgentClient, CONFIG
 from node_pipeline_api import queue_snapshot, report_key
 from task_pipeline import resources, runtime_observation, runtime_summary
 from pipeline_workers import project as cache_workers
+from runtime_estimates import attach_estimates
 
 POOL=ThreadPoolExecutor(max_workers=5,thread_name_prefix='pipeline-nodes')
 LOCK=threading.Lock()
@@ -183,8 +184,9 @@ def snapshot():
         value['report_index']=index
     extra=node_workloads(items,nodes)
     items=[merge_item(i,nodes.get((i.get('worker') or '').split('#')[0],{'status':'unavailable'})) for i in items]
+    inference=attach_estimates(items,now=now)
     infrastructure=[i for n in nodes.values() for i in n.get('infrastructure',[]) if n.get('status')=='live']
     return {'sampled_at':now,'items':items+extra,'infrastructure':infrastructure,'machines':sorted(config['peers']),
             'nodes':{h:{k:n.get(k) for k in ('status','observed_at')} for h,n in nodes.items()},
-            'runtime_summary':runtime_summary(items),'errors':errors,
+            'runtime_summary':runtime_summary(items),'runtime_inference':inference,'errors':errors,
             'source':'Coordinator queue API joined with each owning node’s authenticated API'}

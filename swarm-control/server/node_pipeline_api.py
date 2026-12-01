@@ -5,6 +5,7 @@ Private enrollment material is used only for local agent calls and never returne
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 import sqlite3
 import time
@@ -12,6 +13,29 @@ import time
 
 def report_key(path):
     return hashlib.sha256(str(path).encode()).hexdigest() if path else None
+
+
+def attach_retry_history(items):
+    """Keep retired attempts with their current job, outside actionable lanes."""
+    by_id = {item['id']: item for item in items}
+    visible = []
+    for item in items:
+        current = None
+        if (item.get('kind') == 'epigenetic-interrupted-attempt'
+                and item.get('queue_state') == 'cancelled'
+                and item['parent'].endswith(':attempts')):
+            job = re.sub(r'-(?:attempt-\d+|resume-\d+)$', '', item['job_id'])
+            if job != item['job_id']:
+                current = by_id.get(item['parent'][:-len(':attempts')] + '/' + job)
+        if current is None:
+            visible.append(item)
+        else:
+            current.setdefault('attempts', []).append({key: item.get(key) for key in
+                ('id', 'parent', 'status', 'queue_state', 'worker', 'created', 'updated', 'detail')})
+    for item in visible:
+        if item.get('attempts'):
+            item['attempts'].sort(key=lambda attempt: attempt.get('updated') or 0, reverse=True)
+    return visible
 
 
 def archive_history(path, keep_namespace):
@@ -65,9 +89,10 @@ def queue_snapshot(path, node):
                 'worker_resources':None,'execution':None,'runtime':observed,'report_keys':keys,
                 'gpu_allocation':gpu.get('uuid'),'shared_execution':{'id':batch['id'],'members':len(batch['members'])} if batch else None,
                 'output_verified':verified,'completed_at':row['updated'] if row['state']=='completed' else None,
-                'work_units':result.get('pairs') or spec.get('reads'),'detail':row['error'] or failure_detail(spec,result,row['state']),'detail_label':'Coordinator queue note','created':row['created'],'updated':row['updated'],
+                'work_units':result.get('pairs') or spec.get('reads') or (spec.get('interval') or {}).get('reads'),'detail':row['error'] or failure_detail(spec,result,row['state']),'detail_label':'Coordinator queue note','created':row['created'],'updated':row['updated'],
                 'generation':spec.get('generation'),'reference_mode':None,'queue_node':node,
                 'validation_identity':hashlib.sha256(json.dumps(spec,sort_keys=True,separators=(',',':')).encode()).hexdigest() if row['namespace'].startswith('intel-routing-smoke:') else None})
+    items = attach_retry_history(items)
     workflow_types={}
     for item in items:
         if item['run_type']!='other':workflow_types.setdefault(item['parent'],set()).add(item['run_type'])

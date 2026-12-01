@@ -28,8 +28,8 @@ def signature(item):
     sink=measurement_sink(item)
     # Keep reference generations and execution backends separate; presentation
     # labels and memory reservations are not identities of scientific work.
-    base=(item.get('run_type'),item.get('kind'),item.get('generation') or item.get('parent'),sink)
-    return (*base,json.dumps(item.get('estimate_class'),sort_keys=True)) if item.get('run_type')=='genome-analysis' else base
+    base=(item.get('kind'),item.get('generation') or item.get('parent'),sink)
+    return (*base,json.dumps(item.get('estimate_class'),sort_keys=True))
 
 
 def quantile(values,p):
@@ -97,7 +97,7 @@ def attach_estimates(items,now=None):
     for item in items:
         item['measurement_sink']=measurement_sink(item)
         elapsed=(item.get('runtime') or {}).get('elapsed_seconds')
-        if item.get('status')=='completed' and positive(elapsed) and not item.get('superseded_by') and item.get('run_type') in ('mapping','genetic-qc','genome-analysis','web'):
+        if item.get('status')=='completed' and positive(elapsed) and not item.get('superseded_by'):
             groups[signature(item)].append(item)
     validation=[]
     for group in groups.values():
@@ -109,13 +109,19 @@ def attach_estimates(items,now=None):
                 validation.append(abs(predicted-sample['runtime']['elapsed_seconds'])/sample['runtime']['elapsed_seconds'])
             prior.append(sample)
     coverage=0
+    selections={}
     for item in items:
         if item.get('status') not in ('running','preparing','waiting_capacity','queued','accepted'):continue
-        candidates=groups.get(signature(item),[])
-        same=[s for s in candidates if s.get('worker')==item.get('worker')]
-        exact=[s for s in same if (s.get('execution') or {}).get('resources')==(item.get('execution') or {}).get('resources') and s.get('reference_mode')==item.get('reference_mode')]
-        samples,basis=(exact,'same machine and configuration') if len(exact)>=3 else (same,'same machine; configuration may differ') if same else (candidates,'fleet fallback; machine may differ')
-        samples=sorted(samples,key=lambda s:s.get('completed_at') or s.get('updated',0),reverse=True)[:100]
+        group=signature(item)
+        configuration=json.dumps([(item.get('execution') or {}).get('resources'),item.get('reference_mode')],sort_keys=True)
+        key=(group,item.get('worker'),configuration)
+        if key not in selections:
+            candidates=groups.get(group,[])
+            same=[s for s in candidates if s.get('worker')==item.get('worker')]
+            exact=[s for s in same if (s.get('execution') or {}).get('resources')==(item.get('execution') or {}).get('resources') and s.get('reference_mode')==item.get('reference_mode')]
+            samples,basis=(exact,'same machine and configuration') if len(exact)>=3 else (same,'same machine; configuration may differ') if same else (candidates,'fleet fallback; machine may differ')
+            selections[key]=(sorted(samples,key=lambda s:s.get('completed_at') or s.get('updated',0),reverse=True)[:100],basis)
+        samples,basis=selections[key]
         if not samples:continue
         unit=item.get('work_units');normalized=positive(unit) and all(positive(s.get('work_units')) for s in samples)
         values=[s['runtime']['elapsed_seconds']*(unit/s['work_units'] if normalized else 1) for s in samples]

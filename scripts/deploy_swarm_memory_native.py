@@ -46,7 +46,7 @@ unit='swarm-memory-native-'+version[:24]+'.service'
 units=home/'.config/systemd/user';units.mkdir(parents=True,exist_ok=True)
 command=shlex.join(['/usr/bin/python3',str(root/'scripts/swarm_memory_control.py'),'--config',str(target),'--binary',str(root/'bin/swarm-memory')])
 deps=':'.join(str(root/'dependencies'/name) for name in sorted(p['wheels']))
-text='[Unit]\nDescription=Native shared immutable swarm memory\nAfter=network-online.target\n[Service]\nExecStart='+command+'\nEnvironment="PYTHONPATH='+str(deps)+'"\nEnvironment=PYTHONDONTWRITEBYTECODE=1\nEnvironment=LD_LIBRARY_PATH='+str(root/'lib')+'\nUMask=0077\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec=25\nStandardOutput=append:'+str(state/'service.log')+'\nStandardError=inherit\nMemoryHigh=384M\n[Install]\nWantedBy=default.target\n'
+text='[Unit]\nDescription=Native shared immutable swarm memory\nAfter=network-online.target\n[Service]\nExecStart='+command+'\nEnvironment="PYTHONPATH='+str(deps)+'"\nEnvironment=PYTHONDONTWRITEBYTECODE=1\nEnvironment=LD_LIBRARY_PATH='+str(root/'lib')+'\nUMask=0077\nRestart=on-failure\nRestartSec=5\nTimeoutStopSec=25\nStandardOutput=append:'+str(state/'service.log')+'\nStandardError=inherit\nMemoryHigh='+str(p['cache_bytes']//(1024*1024)+768)+'M\n[Install]\nWantedBy=default.target\n'
 target=units/unit
 if target.exists() and target.read_text()!=text:raise ValueError('Immutable native service changed')
 if not target.exists():target.write_text(text)

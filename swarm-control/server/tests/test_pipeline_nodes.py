@@ -3,6 +3,58 @@ import pipeline_nodes as pipeline
 from node_pipeline_api import report_key
 
 
+def test_queue_retains_generic_kind_and_interval_work_size_for_estimates(tmp_path):
+    from submission_queue import SubmissionQueue
+    from node_pipeline_api import queue_snapshot
+    queue=SubmissionQueue('custom:workflow-one',tmp_path/'queue')
+    queue.submit_many([{'id':kind,'kind':kind,'interval':{'reads':1234}} for kind in
+                       ('custom-transform','custom-reduce')])
+    rows={r['kind']:r for r in queue_snapshot(queue.path,'master')['items']}
+    assert set(rows)=={'custom-transform','custom-reduce'}
+    assert all(row['run_type']=='other' for row in rows.values())
+    assert all(row['work_units']==1234 for row in rows.values())
+
+
+def test_live_snapshot_attaches_estimates_after_worker_timings(tmp_path,monkeypatch):
+    import json
+    config=tmp_path/'peers.json';config.write_text(json.dumps({'name':'compai.local','peers':{}}))
+    monkeypatch.setattr(pipeline,'CONFIG',config)
+    base={'parent':'custom:workflow-one','kind':'custom-transform','run_type':'other',
+          'worker':None,'queue_state':'completed','task_id':None,'work_units':100,'updated':1}
+    rows=[dict(base,id='done',status='completed',runtime={'elapsed_seconds':60}),
+          dict(base,id='next',status='queued',queue_state='queued',work_units=200,runtime={}),
+          dict(base,id='other-reference',parent='custom:workflow-two',status='queued',queue_state='queued',runtime={})]
+    monkeypatch.setattr(pipeline,'queue_snapshot',lambda *args:{'items':rows})
+    result=pipeline.snapshot()
+    assert result['runtime_inference']['estimated_jobs']==1
+    assert result['items'][1]['runtime_estimate']['typical_seconds']==120
+    assert 'runtime_estimate' not in result['items'][2]
+
+
+def test_retired_attempts_belong_to_current_job_without_hiding_failures(tmp_path):
+    from submission_queue import SubmissionQueue
+    from node_pipeline_api import queue_snapshot
+    path = tmp_path / 'queue'
+    current = SubmissionQueue('epigenetics:run', path)
+    current.submit_many([{'id': 'align-done'}, {'id': 'align-failed'}])
+    history = SubmissionQueue('epigenetics:run:attempts', path)
+    history.submit_many([{'id': ident, 'kind': 'epigenetic-interrupted-attempt'} for ident in
+                        ('align-done-attempt-1', 'align-failed-resume-20261125', 'orphan-attempt-1', 'align-done-attempt-2')])
+    with current.connect() as db:
+        db.execute("UPDATE submissions SET state='completed' WHERE id='align-done'")
+        db.execute("UPDATE submissions SET state='failed' WHERE id='align-failed'")
+        db.execute("UPDATE submissions SET state='cancelled',error='Original failure' WHERE namespace=?", (history.namespace,))
+        db.execute("UPDATE submissions SET state='accepted' WHERE id='align-done-attempt-2'")
+    rows = {row['id']: row for row in queue_snapshot(path, 'master')['items']}
+    assert set(rows) == {'epigenetics:run/align-done', 'epigenetics:run/align-failed',
+                         'epigenetics:run:attempts/orphan-attempt-1', 'epigenetics:run:attempts/align-done-attempt-2'}
+    assert rows['epigenetics:run/align-failed']['status'] == 'failed'
+    assert rows['epigenetics:run/align-done']['attempts'][0]['detail'] == 'Original failure'
+    assert rows['epigenetics:run/align-failed']['attempts'][0]['queue_state'] == 'cancelled'
+    with current.connect() as db:
+        assert db.execute('SELECT count(*) FROM submissions').fetchone()[0] == 6
+
+
 def item():
     return {'id':'workflow/task','parent':'workflow','job_id':'task','task_id':None,'worker':'node.local',
             'queue_node':'master.local','queue_state':'accepted','status':'preparing','resources':{'cpus':1},
