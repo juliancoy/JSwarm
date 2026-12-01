@@ -20,7 +20,8 @@ RUNTIME_LABEL='organization.node-runtime'
 
 
 def runtime_requirements():
-    import tomllib
+    try:import tomllib
+    except ModuleNotFoundError:import tomli as tomllib
     project=Path(__file__).resolve().parents[1]
     monitor=tomllib.loads((project/'ramtop/pyproject.toml').read_text())['project']['dependencies']
     return (project/'requirements-node.txt').read_text().rstrip()+'\n'+'\n'.join(monitor)+'\n'
