@@ -97,8 +97,7 @@ def pipeline_assets():
 def pipeline_web_root(config):
     """An owner-selected checkout supplies public UI files without a release bundle."""
     settings=json.loads(Path(config).read_text())
-    workspace=(os.environ.get('SWARM_WEB_WORKSPACE') if os.environ.get('JSWARM_SOURCE_REVISION') else None)
-    workspace=workspace or settings.get('web_workspace') or os.environ.get('SWARM_WEB_WORKSPACE') or os.environ.get('SWARM_WORKSPACE')
+    workspace=os.environ.get('SWARM_WEB_WORKSPACE') or settings.get('web_workspace') or os.environ.get('SWARM_WORKSPACE')
     if not workspace:return None
     root=Path(workspace)
     if not root.is_absolute() or not (root/'JSwarm/swarm-control/server/view').is_dir():
