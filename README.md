@@ -228,12 +228,12 @@ configuration-volume checkout. They do not regenerate runtime bundles or build
 images. Local edits are excluded; Git provenance, revision checks and rollback
 remain required. See the deployment guide for automatic bootstrap migration.
 
-The existing `swarm-input-deployment.service` follows the same publication and
-updates one enrolled machine at a time. Each node must report the target revision,
-readiness and enrolled machine identity before rollout continues. `--node NAME`
-selects a machine. An offline node remains pending until its API is available.
-Admission briefly closes while the supervisor replaces the agent process;
-Docker-owned workers continue under their existing container IDs.
+Deployment is an explicit signed controller action; there is no second continuous
+host-Python watcher. Each node must report the target revision, readiness and
+enrolled machine identity before rollout completes. `--node NAME` selects a
+machine. An offline node remains pending until its API is available. Admission
+briefly closes while the supervisor replaces the agent process; Docker-owned
+workers continue under their existing container IDs.
 
 Validation, publication, rollback and deployment share the coordinator's
 `~/.local/state/swarm-control/input-deployment.lock`. Competing commands report the
@@ -261,8 +261,7 @@ or install Python packages. The optional public-pager component uses the same
 publication; `--paged-cache-only` provisions it without replacing launchers.
 Application controller images have their own releases.
 
-The rollout receipt is `~/.local/state/swarm-control/input-deployment.json`;
-inspect logs with `journalctl --user -u swarm-input-deployment.service`.
+The rollout receipt is `~/.local/state/swarm-control/input-deployment.json`.
 
 
 ## Independent private source catalogue

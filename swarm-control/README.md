@@ -50,19 +50,18 @@ and follow it one enrolled node at a time:
 
 ```sh
 python3 -m scripts.deploy_swarm_inputs --publish
-python3 -m scripts.deploy_swarm_inputs --continuous --watch
 ```
 
 Publication runs the release/recovery tests, checks that sources did not change
 while they ran, and atomically publishes the complete checksummed bundle. The
-continuous mode follows the exact Git commits in that publication. Each node
-fetches dedicated detached worktrees on its mounted configuration volume and
-regenerates and verifies the runtime from Git. Code-only updates reuse the image.
+release follows the exact Git commits in that publication. Each node fetches
+dedicated detached worktrees on its mounted configuration volume and regenerates
+and verifies the runtime from Git. Code-only updates reuse the image.
 Publications lacking Git provenance are rejected for deployment and rollback;
 republish committed source to migrate. See
 [Git source deployment](../docs/node-source-deployment.md). The updater
-uses the existing `swarm-input-deployment.service`, enrolled names, identities,
-and `input-deployment.json` receipt; it creates no second node registry. A source
+uses enrolled names, identities, and the `input-deployment.json` receipt; it
+creates no second node registry or host-Python watcher. A source
 release digest describes code, not a new node or job identity.
 
 For a single existing node:
